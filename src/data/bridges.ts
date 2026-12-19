@@ -1,4 +1,6 @@
-// Boğaz geçişleri — 2026 başı yayımlanan resmi tarifeler.
+import { tollOf } from "./hgs";
+
+// Boğaz geçişleri. Ücretler data/hgs.ts'den gelir (tek kaynak), burada elle yazılmaz.
 // Per-köprü canlı yoğunluk API'sı yok; tahmin İBB Trafik İndeksi'nden türetilir.
 // Tarifeler periyodik güncellenir — kontrol edilmesi gereken kaynaklar:
 // - KGM: https://www.kgm.gov.tr  (15 Temmuz, FSM)
@@ -25,14 +27,13 @@ export type Bridge = {
   lng: number;
 };
 
-// Son doğrulama: 2026-01 — kullanıcı tarafından son güncel rakamlarla
-// karşılaştırılmalı. Değişirse buradan güncelle, kart otomatik yansıtacak.
+// Ücret değişirse yalnızca data/hgs.ts güncellenir; buradaki kartlar otomatik yansır.
 export const BRIDGES: Bridge[] = [
   {
     id: "boğazici",
     name: "15 Temmuz Şehitler Köprüsü",
     shortName: "15 Temmuz",
-    tollClass1Tl: 145,
+    tollClass1Tl: tollOf("kopru-15temmuz"),
     operator: "KGM",
     tariffSourceUrl: "https://www.kgm.gov.tr",
     baseTravelMin: 18,
@@ -44,7 +45,7 @@ export const BRIDGES: Bridge[] = [
     id: "fsm",
     name: "Fatih Sultan Mehmet Köprüsü",
     shortName: "FSM",
-    tollClass1Tl: 145,
+    tollClass1Tl: tollOf("kopru-fsm"),
     operator: "KGM",
     tariffSourceUrl: "https://www.kgm.gov.tr",
     baseTravelMin: 16,
@@ -56,7 +57,7 @@ export const BRIDGES: Bridge[] = [
     id: "yss",
     name: "Yavuz Sultan Selim Köprüsü",
     shortName: "YSS (3. Köprü)",
-    tollClass1Tl: 460,
+    tollClass1Tl: tollOf("kopru-yss"),
     operator: "3. Köprü Otoyol A.Ş.",
     tariffSourceUrl: "https://3kib.com",
     baseTravelMin: 22,
@@ -68,7 +69,7 @@ export const BRIDGES: Bridge[] = [
     id: "avrasya",
     name: "Avrasya Tüneli",
     shortName: "Avrasya Tüneli",
-    tollClass1Tl: 315,
+    tollClass1Tl: tollOf("tunel-avrasya"),
     operator: "ATAŞ — Avrasya Tüneli",
     tariffSourceUrl: "https://avrasyatuneli.com",
     baseTravelMin: 8,
