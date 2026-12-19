@@ -1,6 +1,10 @@
 // İstanbul'un OSM'de turn:lanes etiketi olmayan kritik kavşakları için
 // elle hazırlanmış şerit-hedef veritabanı.
 //
+// DİKKAT: Bu kavşakların ilk hali yapay zekâ ile üretildi ve sahada
+// doğrulanmadı. Bir kavşak ancak `verified` alanı doldurulduktan sonra
+// uygulamada gösterilir. Doğrulama listesi: docs/kavsak-dogrulama.md
+//
 // Eşleme: OSRM rotasının sıradaki manevra noktası bu kavşakların
 // matchRadius'una girerse, LaneCard bu manuel şeritleri gösterir.
 
@@ -20,6 +24,13 @@ export type ManualJunction = {
   matchRadius: number; // OSRM manevra noktası bu yarıçap içinde olursa eşleşir (metre)
   lanes: ManualLane[];
   trap?: string; // sık kaçırılan ipucu
+  // Sahada / Street View'da kontrol edildiyse doldurulur. Doldurulmayan kavşak
+  // uygulamada GÖSTERİLMEZ (bkz. matchManualJunction): yanlış şerit bilgisi
+  // sürücüyü ani manevraya zorlayabilir, o yüzden doğrulanmamış veri yayına çıkmaz.
+  verified?: {
+    date: string; // "2026-12-20"
+    source: string; // "Google Street View (2025-06 çekimi)" / "Sahada geçildi"
+  };
 };
 
 export const MANUAL_JUNCTIONS: ManualJunction[] = [
@@ -557,6 +568,7 @@ export function matchManualJunction(
 ): ManualJunction | null {
   let best: { j: ManualJunction; d: number } | null = null;
   for (const j of MANUAL_JUNCTIONS) {
+    if (!j.verified) continue; // doğrulanmamış veri gösterilmez
     const d = distanceM({ lng, lat }, { lng: j.lng, lat: j.lat });
     if (d <= j.matchRadius && (!best || d < best.d)) {
       best = { j, d };
