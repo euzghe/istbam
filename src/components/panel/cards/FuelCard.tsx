@@ -5,6 +5,7 @@ import { BRAND_OFFICIAL } from "@/lib/fuel-source";
 import type { FuelStation } from "@/lib/fuel-source";
 import type { LivePrices } from "@/lib/fuel-live";
 import { haversineKm } from "@/lib/geo";
+import { useQueryAnchor } from "@/lib/useQueryAnchor";
 
 type StationWithDist = FuelStation & { distanceKm?: number };
 
@@ -19,6 +20,8 @@ export function FuelCard({
   const [loading, setLoading] = useState(false);
   const [prices, setPrices] = useState<LivePrices | null>(null);
   const ref = live ?? destination;
+  // Sorgu noktası: 500 m hareket edince değişir (her GPS tikinde değil).
+  const anchor = useQueryAnchor(ref, 500);
 
   // Canlı PO fiyatları
   useEffect(() => {
@@ -36,17 +39,17 @@ export function FuelCard({
   }, []);
 
   useEffect(() => {
-    if (!ref) return;
+    if (!anchor) return;
     setLoading(true);
     let alive = true;
-    fetch(`/api/fuel?lat=${ref.lat}&lng=${ref.lng}&r=1500`)
+    fetch(`/api/fuel?lat=${anchor.lat}&lng=${anchor.lng}&r=1500`)
       .then((r) => r.json())
       .then((d) => {
         if (!alive) return;
         const items: StationWithDist[] = (d.items ?? [])
           .map((s: FuelStation) => ({
             ...s,
-            distanceKm: haversineKm(ref, s),
+            distanceKm: haversineKm(ref ?? anchor, s),
           }))
           .sort(
             (a: StationWithDist, b: StationWithDist) =>
@@ -61,7 +64,7 @@ export function FuelCard({
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ref?.lng, ref?.lat]);
+  }, [anchor?.lng, anchor?.lat]);
 
   return (
     <section className="relative">

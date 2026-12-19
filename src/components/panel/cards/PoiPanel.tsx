@@ -10,6 +10,7 @@ import {
   type PoiType,
 } from "@/lib/poi-source";
 import { haversineKm } from "@/lib/geo";
+import { useQueryAnchor } from "@/lib/useQueryAnchor";
 import { usePanel } from "../PanelContext";
 
 type Props = {
@@ -33,8 +34,11 @@ export function PoiPanel({
   const [mapOpen, setMapOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [scope, setScope] = useState<"nearby" | "istanbul">("nearby");
+  const [filterKey, setFilterKey] = useState<string | null>(null);
 
   const ref = live ?? destination;
+  // Sorgu noktası: 1 km hareket edince değişir; yarıçap 4 km olduğu için yeterli.
+  const anchor = useQueryAnchor(ref, 1000);
 
   useEffect(() => {
     let alive = true;
@@ -43,8 +47,8 @@ export function PoiPanel({
     const url =
       scope === "istanbul"
         ? `/api/poi/${type}?scope=istanbul`
-        : ref
-        ? `/api/poi/${type}?lat=${ref.lat}&lng=${ref.lng}&r=4000`
+        : anchor
+        ? `/api/poi/${type}?lat=${anchor.lat}&lng=${anchor.lng}&r=4000`
         : null;
 
     if (!url) {
@@ -64,16 +68,23 @@ export function PoiPanel({
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scope, ref?.lng, ref?.lat, type]);
+  }, [scope, anchor?.lng, anchor?.lat, type]);
 
-  const withDist = ref
+  const allWithDist = ref
     ? items
         .map((p) => ({ ...p, distanceKm: haversineKm(ref, p) }))
         .sort((a, b) => a.distanceKm - b.distanceKm)
     : items.map((p) => ({ ...p, distanceKm: 0 }));
 
-  const visible = withDist.slice(0, 8);
   const legend = poiLegend(type);
+  // Lejanttan seçilen kategori (marka vb.); null = hepsi.
+  // Liste, harita ve sayaçlar aynı filtrelenmiş diziyi kullanır.
+  const withDist = filterKey
+    ? allWithDist.filter((p) => p.categoryKey === filterKey)
+    : allWithDist;
+  const countOf = (key: string) =>
+    allWithDist.filter((p) => p.categoryKey === key).length;
+  const visible = withDist.slice(0, 8);
 
   return (
     <>
@@ -109,16 +120,49 @@ export function PoiPanel({
 
       {/* Renk lejandı + harita butonu */}
       <section className="rounded-2xl bg-card/70 backdrop-blur ring-1 ring-line shadow-sm px-4 py-3 flex flex-wrap items-center gap-3">
-        <div className="flex flex-wrap items-center gap-2.5 text-[11px]">
-          {legend.map((l) => (
-            <span key={l.key} className="inline-flex items-center gap-1.5">
-              <span
-                className="size-2.5 rounded-full"
-                style={{ background: l.color }}
-              />
-              <span className="text-on-soft">{l.label}</span>
-            </span>
-          ))}
+        <div
+          className="flex flex-wrap items-center gap-1.5 text-[11px]"
+          role="group"
+          aria-label="Kategoriye göre filtrele"
+        >
+          <button
+            type="button"
+            onClick={() => setFilterKey(null)}
+            aria-pressed={filterKey === null}
+            className={`inline-flex items-center rounded-full px-2.5 py-1 font-semibold transition ${
+              filterKey === null
+                ? "bg-bogaz text-sis"
+                : "text-on-soft hover:bg-chip"
+            }`}
+          >
+            Tümü
+          </button>
+          {legend.map((l) => {
+            const active = filterKey === l.key;
+            const n = countOf(l.key);
+            return (
+              <button
+                type="button"
+                key={l.key}
+                onClick={() => setFilterKey(active ? null : l.key)}
+                aria-pressed={active}
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 transition ${
+                  active
+                    ? "bg-bogaz text-sis font-semibold"
+                    : "text-on-soft hover:bg-chip"
+                } ${n === 0 && !active ? "opacity-50" : ""}`}
+              >
+                <span
+                  className="size-2.5 rounded-full"
+                  style={{ background: l.color }}
+                />
+                {l.label}
+                {items.length > 0 && (
+                  <span className="opacity-70">({n})</span>
+                )}
+              </button>
+            );
+          })}
         </div>
         <button
           onClick={() => setMapOpen(true)}
@@ -135,7 +179,8 @@ export function PoiPanel({
 
       {/* Liste */}
       <section className="relative">
-        {!ref ? (
+        {/* Konum yalnızca "Yakındakiler" için gerekli; "Tüm İstanbul" konumsuz da çalışır. */}
+        {!ref && scope === "nearby" ? (
           <p className="text-sm text-on-mute px-1 py-4">
             {emptyHint ??
               "Konum açıldığında en yakın yerleri listeleyeceğim."}
@@ -147,13 +192,15 @@ export function PoiPanel({
           </p>
         ) : visible.length === 0 ? (
           <p className="text-sm text-on-mute px-1 py-4">
-            Kayıt bulunamadı.
+            {filterKey && allWithDist.length > 0
+              ? "Bu kategoride kayıt yok. Filtreyi kaldırmak için “Tümü”ne bas."
+              : "Kayıt bulunamadı."}
           </p>
         ) : (
           <>
             {scope === "istanbul" && (
               <div className="mb-2 text-[11px] text-on-mute">
-                Liste en yakın 8. Haritada şehirdeki tüm{" "}
+                {ref ? "Liste en yakın 8." : "Konum kapalı, ilk 8 kayıt listeleniyor."} Haritada şehirdeki tüm{" "}
                 <strong className="text-on">{withDist.length}</strong> noktayı görürsün.
               </div>
             )}
@@ -189,10 +236,15 @@ export function PoiPanel({
                         {p.name}
                       </div>
                       <div className="text-[11px] text-on-soft truncate">
-                        {p.category} ·{" "}
-                        {p.distanceKm < 1
-                          ? `${Math.round(p.distanceKm * 1000)} m`
-                          : `${p.distanceKm.toFixed(1)} km`}
+                        {p.category}
+                        {/* Konum yokken mesafe hesaplanamaz; "0 m" göstermek yanıltır. */}
+                        {ref
+                          ? ` · ${
+                              p.distanceKm < 1
+                                ? `${Math.round(p.distanceKm * 1000)} m`
+                                : `${p.distanceKm.toFixed(1)} km`
+                            }`
+                          : ""}
                         {p.phone ? ` · ${p.phone}` : ""}
                       </div>
                     </div>
