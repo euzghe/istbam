@@ -13,3 +13,13 @@ export function haversineKm(
     Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(x));
 }
+
+// Koordinatı sabit hassasiyete yuvarlar. 3 basamak ≈ 110 m: yakındaki
+// kullanıcılar aynı URL'yi üretir, böylece sunucu/CDN önbelleği gerçekten işe yarar.
+export function roundCoord(
+  p: { lng: number; lat: number },
+  decimals = 3
+): { lng: number; lat: number } {
+  const f = 10 ** decimals;
+  return { lng: Math.round(p.lng * f) / f, lat: Math.round(p.lat * f) / f };
+}
