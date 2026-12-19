@@ -17,6 +17,14 @@ const KEYWORDS: Record<string, string[]> = {
   "otoyol-o4-tem-anadolu": ["o-4 edirne", "trakya otoyol"],
 };
 
+// Anahtar kelimeyi kelime sınırıyla arar. Düz `includes` kullanınca
+// "tem" anahtarı "15 temmuz" içinde de eşleşip TEM ücretini yanlışlıkla ekliyordu.
+// JS'in \b'si Türkçe harfleri (ş, ü, ğ…) tanımadığı için Unicode sınıfları kullanılıyor.
+export function containsWord(text: string, keyword: string): boolean {
+  const escaped = keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}($|[^\\p{L}\\p{N}])`, "u").test(text);
+}
+
 export type RouteToll = {
   toll: HgsToll;
   // Bu kalemin rotada görülme sayısı (genelde 1)
@@ -35,14 +43,12 @@ export function computeRouteTolls(route: OsrmRoute): {
 
   const seen = new Map<string, number>();
   for (const [tollId, keywords] of Object.entries(KEYWORDS)) {
-    let matches = 0;
-    for (const kw of keywords) {
-      if (stepText.includes(kw)) {
-        matches++;
-      }
+    if (keywords.some((kw) => containsWord(stepText, kw))) {
+      seen.set(tollId, 1); // her ücreti bir kez say
     }
-    if (matches > 0) seen.set(tollId, 1); // her ücreti bir kez say
   }
+  // O-5 tam güzergah ücreti Osmangazi Köprüsü'nü zaten içeriyor: çift sayma.
+  if (seen.has("otoyol-o5-istanbul-izmir")) seen.delete("kopru-osmangazi");
 
   const items: RouteToll[] = [];
   let total = 0;
